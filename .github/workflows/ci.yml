@@ -44,6 +44,20 @@ jobs:
       - run: terraform -chdir=terraform init -backend=false
       - run: terraform -chdir=terraform validate
 
+  e2e:
+    name: Bout en bout sur les vraies données (DuckDB)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Récupération des fichiers d'origine de la banque (PKDD'99)
+        run: git clone --depth 1 https://github.com/ldaniel/R_Bank_Berka /tmp/berka
+      - run: pip install -r ingestion/requirements.txt -r tests_e2e/requirements.txt
+      - name: Ingestion + dbt + 57 tests sur 1 056 320 transactions
+        run: python tests_e2e/run_local_pipeline.py --data /tmp/berka/data
+
   kestra:
     name: Syntaxe des flux Kestra
     runs-on: ubuntu-latest

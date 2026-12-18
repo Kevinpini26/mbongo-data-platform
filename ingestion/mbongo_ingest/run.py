@@ -16,7 +16,7 @@ import sys
 
 from . import lake, source, warehouse
 from .config import Settings, bootstrap_gcp_credentials
-from .normalize import month_range, normalize, replay_month
+from .normalize import arrow_schema, month_range, normalize, replay_month
 from .tables import FIRST_MONTH, LAST_MONTH, REFERENCE_TABLES, TRANSACTION_TABLE
 
 log = logging.getLogger("mbongo_ingest")
@@ -28,7 +28,8 @@ def ingest_references(settings: Settings) -> None:
         df = normalize(raw, table.name, table.date_columns)
         if df[table.key].duplicated().any():
             raise ValueError(f"Clé {table.key} en double dans {table.name}")
-        uri = lake.upload(settings.bucket, lake.bronze_path(table.name), lake.to_parquet_bytes(df))
+        payload = lake.to_parquet_bytes(df, arrow_schema(table.name))
+        uri = lake.upload(settings.bucket, lake.bronze_path(table.name), payload)
         # `order` est un mot réservé en SQL : on le renomme côté entrepôt.
         target = "orders" if table.name == "order" else table.name
         warehouse.load_reference(
@@ -43,7 +44,8 @@ def ingest_transactions_month(settings: Settings, month: str) -> int:
         log.warning("Aucune transaction pour %s, rien à charger", month)
         return 0
     df = normalize(raw, t.name, t.date_columns)
-    uri = lake.upload(settings.bucket, lake.bronze_path(t.name, month), lake.to_parquet_bytes(df))
+    payload = lake.to_parquet_bytes(df, arrow_schema(t.name))
+    uri = lake.upload(settings.bucket, lake.bronze_path(t.name, month), payload)
     warehouse.load_transactions_month(
         settings.gcp_project, settings.raw_dataset, uri, month, settings.gcp_location
     )

@@ -26,8 +26,8 @@ def bronze_path(table: str, month: str | None = None) -> str:
     return f"bronze/{table}/year={year}/month={mon}/{table}_{year}_{mon}.parquet"
 
 
-def to_parquet_bytes(df: pd.DataFrame) -> bytes:
-    table = pa.Table.from_pandas(df, preserve_index=False)
+def to_parquet_bytes(df: pd.DataFrame, schema: pa.Schema | None = None) -> bytes:
+    table = pa.Table.from_pandas(df, schema=schema, preserve_index=False)
     buffer = io.BytesIO()
     pq.write_table(table, buffer, compression="snappy")
     return buffer.getvalue()

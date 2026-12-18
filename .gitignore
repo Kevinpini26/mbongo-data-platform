@@ -37,3 +37,4 @@ data/
 .DS_Store
 .idea/
 .vscode/
+tests_e2e/_work/

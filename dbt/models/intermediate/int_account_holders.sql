@@ -19,12 +19,14 @@ proxies as (
 ),
 
 cards as (
+    -- meilleure carte du compte : gold > classic > junior
     select
         d.account_id,
-        -- gold > classic > junior
-        array_agg(c.card_type order by
-            case c.card_type when 'gold' then 1 when 'classic' then 2 else 3 end
-            limit 1)[offset(0)] as best_card_type
+        case min(case c.card_type when 'gold' then 1 when 'classic' then 2 else 3 end)
+            when 1 then 'gold'
+            when 2 then 'classic'
+            else 'junior'
+        end as best_card_type
     from {{ ref('stg_cards') }} c
     join dispositions d using (disp_id)
     group by d.account_id

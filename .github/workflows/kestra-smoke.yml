@@ -1,0 +1,60 @@
+name: Kestra (démarrage réel)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    name: Docker Compose démarre Kestra et charge les 2 flux
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fichiers d'environnement factices (aucun vrai secret)
+        run: |
+          cp .env.example .env
+          {
+            for v in GCP_PROJECT_ID GCP_LOCATION GCS_BUCKET BQ_DATASET_RAW BQ_DATASET_STAGING \
+                     BQ_DATASET_MARTS SOURCE_MODE SOURCE_DB_HOST SOURCE_DB_USER SOURCE_DB_NAME \
+                     REPLAY_OFFSET_YEARS; do
+              echo "ENV_$v=ci"
+            done
+            echo "SECRET_GCP_SA_KEY_B64=$(echo -n e30= | base64 -w0)"
+            echo "SECRET_SOURCE_DB_PASSWORD=$(echo -n ci | base64 -w0)"
+          } > .env.kestra
+
+      - name: Construction de l'image du pipeline
+        run: docker build -t mbongo-pipeline:latest .
+
+      - name: L'image contient bien l'ingestion et dbt
+        run: |
+          docker run --rm mbongo-pipeline:latest python -m mbongo_ingest.run --help
+          docker run --rm -e GCP_PROJECT_ID=ci mbongo-pipeline:latest sh -c "cd /app/dbt && dbt parse --target ci"
+
+      - name: Démarrage de Postgres et Kestra
+        run: docker compose up -d postgres kestra
+
+      - name: Attente de Kestra et contrôle des flux
+        run: |
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/ || true)
+            [ "$code" != "000" ] && break
+            sleep 5
+          done
+          sleep 30
+          AUTH="admin@mbongo.local:ChangeMe123"
+          for path in /api/v1/flows/search /api/v1/main/flows/search; do
+            curl -s -u "$AUTH" "http://localhost:8080$path?namespace=upc.mbongo" -o flows.json || true
+            if grep -q mbongo_backfill flows.json 2>/dev/null; then break; fi
+          done
+          cat flows.json; echo
+          grep -q mbongo_backfill flows.json
+          grep -q mbongo_monthly flows.json
+          echo "Les deux flux sont chargés dans Kestra."
+
+      - name: Journaux Kestra en cas d'échec
+        if: failure()
+        run: docker compose logs kestra | tail -200

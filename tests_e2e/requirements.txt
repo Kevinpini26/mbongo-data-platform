@@ -1,0 +1,4 @@
+duckdb>=1.1
+dbt-core>=1.10,<1.13
+dbt-duckdb>=1.10,<1.13
+sqlglot>=25

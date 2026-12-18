@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import os
 from contextlib import contextmanager
+from functools import lru_cache
 
 import pandas as pd
 
@@ -46,13 +47,18 @@ def _read_sql(settings: Settings, query: str, params: tuple = ()) -> pd.DataFram
     return pd.DataFrame(list(rows), columns=columns)
 
 
+@lru_cache(maxsize=2)
+def _read_csv_file(path: str) -> pd.DataFrame:
+    # Les fichiers .asc d'origine sont séparés par des points-virgules.
+    sep = ";" if path.endswith(".asc") else ","
+    return pd.read_csv(path, sep=sep, dtype=str, keep_default_na=False)
+
+
 def _read_csv(settings: Settings, table: str) -> pd.DataFrame:
     for name in (f"{table}.csv", f"{table}.asc"):
         path = os.path.join(settings.csv_dir, name)
         if os.path.exists(path):
-            # Les fichiers .asc d'origine sont séparés par des points-virgules.
-            sep = ";" if name.endswith(".asc") else ","
-            return pd.read_csv(path, sep=sep, low_memory=False)
+            return _read_csv_file(path)
     raise FileNotFoundError(f"Aucun fichier pour la table {table} dans {settings.csv_dir}")
 
 

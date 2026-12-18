@@ -16,18 +16,20 @@ _YYMMDD = re.compile(r"^\d{6}$")
 
 
 def parse_yymmdd(value) -> dt.date | None:
-    """Convertit 930705 ou '930705' en date(1993, 7, 5).
+    """Convertit 930705, '930705' ou '931107 00:00:00' en date.
 
-    La base d'origine stocke parfois les dates sur six chiffres. Toutes les
-    années sont dans les années 1900 (clients nés entre 1911 et 1987).
+    La base d'origine stocke les dates sur six chiffres (AAMMJJ), parfois
+    suivies d'une heure toujours à minuit. Toutes les années sont 19xx.
     """
-    if value is None or (isinstance(value, float) and pd.isna(value)):
+    if value is None or (isinstance(value, float) and pd.isna(value)) or value is pd.NA:
         return None
     if isinstance(value, dt.datetime):
         return value.date()
     if isinstance(value, dt.date):
         return value
-    text = str(value).strip().split(".")[0]
+    text = str(value).strip().split(" ")[0].split(".")[0]
+    if not text:
+        return None
     if _YYMMDD.match(text):
         year, month, day = 1900 + int(text[:2]), int(text[2:4]), int(text[4:6])
         return dt.date(year, month, day)
@@ -47,65 +49,63 @@ def split_birth_number(value) -> tuple[str, dt.date]:
     return gender, dt.date(1900 + year, month, day)
 
 
-def normalize(df: pd.DataFrame, table: str, date_columns: tuple[str, ...]) -> pd.DataFrame:
+def _clean_text(value):
+    if value is None or value is pd.NA or (isinstance(value, float) and pd.isna(value)):
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+def _cast(series: pd.Series, kind: str) -> pd.Series:
+    if kind == "date":
+        return series.map(parse_yymmdd).astype(object)
+    if kind == "string":
+        return series.map(_clean_text).astype(object)
+    # nombres : '?' ou '' deviennent vides au lieu de faire échouer le chargement
+    numeric = pd.to_numeric(series.map(_clean_text), errors="coerce")
+    if kind == "Int64":
+        return numeric.round().astype("Int64")
+    return numeric.astype("float64")
+
+
+def normalize(df: pd.DataFrame, table: str, date_columns: tuple[str, ...] = ()) -> pd.DataFrame:
+    """Applique le contrat de schéma de la table (voir tables.SCHEMAS)."""
+    from .tables import SCHEMAS
+
     out = df.copy()
     out.columns = [str(c).strip().lower() for c in out.columns]
 
-    # Certaines copies de la base gardent birth_number au lieu de gender/birth_date.
+    # Fichiers d'origine : la clé des districts s'appelle A1.
+    if table == "district" and "a1" in out.columns and "district_id" not in out.columns:
+        out = out.rename(columns={"a1": "district_id"})
+
+    # Fichiers d'origine : birth_number au lieu de gender et birth_date.
     if table == "client" and "birth_number" in out.columns and "birth_date" not in out.columns:
         decoded = out["birth_number"].map(split_birth_number)
         out["gender"] = decoded.map(lambda pair: pair[0])
         out["birth_date"] = decoded.map(lambda pair: pair[1])
-        out = out.drop(columns=["birth_number"])
 
-    for column in date_columns:
-        if column in out.columns:
-            # objets date Python -> type date32 en Parquet -> DATE dans BigQuery
-            out[column] = out[column].map(parse_yymmdd)
+    schema = SCHEMAS[table]
+    missing = [c for c in schema if c not in out.columns]
+    if missing:
+        raise ValueError(f"Colonnes absentes dans {table} : {missing}")
 
-    out = _coerce_numbers(out, skip=set(date_columns))
-
-    for column in out.columns:
-        if column in date_columns or pd.api.types.is_numeric_dtype(out[column]):
-            continue
-        out[column] = (
-            out[column].map(lambda v: (v.strip() or None) if isinstance(v, str) else v).astype(object)
-        )
-
-    out["_ingested_at"] = pd.Timestamp.now(tz="UTC")
-    out["_source_table"] = table
-    return out
+    result = pd.DataFrame({column: _cast(out[column], kind) for column, kind in schema.items()})
+    result["_ingested_at"] = pd.Timestamp.now(tz="UTC")
+    result["_source_table"] = table
+    return result
 
 
-def _coerce_numbers(df: pd.DataFrame, skip: set[str]) -> pd.DataFrame:
-    """Stabilise les types numériques d'un mois à l'autre.
+def arrow_schema(table: str):
+    """Schéma Arrow fixe, pour que chaque fichier Parquet ait les mêmes types."""
+    import pyarrow as pa
 
-    MySQL renvoie des Decimal, et une colonne entière avec des trous devient
-    float chez pandas. Sans ce passage, le schéma Parquet changerait selon le
-    mois chargé et BigQuery refuserait l'ajout.
-    """
-    import decimal
+    from .tables import SCHEMAS
 
-    for column in df.columns:
-        if column in skip or column.startswith("_"):
-            continue
-        series = df[column]
-        sample = series.dropna()
-        if sample.empty:
-            continue
-        is_numeric_dtype = pd.api.types.is_numeric_dtype(series)
-        looks_numeric = all(
-            isinstance(v, (int, float, decimal.Decimal)) and not isinstance(v, bool) for v in sample.head(200)
-        )
-        if not (is_numeric_dtype or looks_numeric):
-            continue
-        numeric = pd.to_numeric(series, errors="coerce")
-        is_identifier = column.endswith("_id") or column in {"account", "account_to"}
-        if is_identifier:
-            df[column] = numeric.astype("Int64")
-        else:
-            df[column] = numeric.astype("float64")
-    return df
+    mapping = {"Int64": pa.int64(), "float64": pa.float64(), "string": pa.string(), "date": pa.date32()}
+    fields = [pa.field(c, mapping[k]) for c, k in SCHEMAS[table].items()]
+    fields += [pa.field("_ingested_at", pa.timestamp("us", tz="UTC")), pa.field("_source_table", pa.string())]
+    return pa.schema(fields)
 
 
 def month_range(start: str, end: str) -> list[str]:

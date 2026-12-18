@@ -206,7 +206,17 @@ Le tableau de bord se lance avec `make dashboard` et s'ouvre sur `http://localho
 - les prêts en cours à surveiller, notés par le modèle BigQuery ML ;
 - le tableau des données agrégées, pour qui préfère les chiffres aux graphiques.
 
-**Constats tirés du tableau de bord** : *à compléter par le groupe après la première exécution complète, avec les vrais chiffres lus à l'écran (par exemple la région au taux de défaut le plus élevé, l'évolution du volume entre 1993 et 1998, le poids des retraits en espèces).*
+### Ce que disent les données
+
+Ces chiffres sortent de notre pipeline, exécuté sur l'ensemble des 1 056 320 transactions.
+
+**La banque grandit vite.** On compte 28 205 transactions en 1993 et 322 277 en 1998, soit environ onze fois plus. Les montants suivent : de 204 millions à 1,9 milliard de couronnes par an.
+
+**L'espèce domine.** Les retraits au guichet représentent 434 918 opérations pour 2,34 milliards de CZK, loin devant les virements. Les retraits par carte restent marginaux (8 036 opérations). C'est un profil qu'on retrouve à Kinshasa, où le cash reste roi.
+
+**Le risque n'est pas réparti de la même façon partout.** Sur 682 prêts, 76 sont en défaut (11,1 %). La Bohême de l'Ouest (15,8 %) et la Moravie du Nord (15,4 %) sont les plus exposées. La Bohême du Nord est presque épargnée : 1 défaut sur 61 prêts.
+
+**Le compte prévient avant le prêt.** Les clients en retard de paiement (statut D) avaient, avant l'octroi de leur prêt, un solde minimum moyen de -1 157 CZK et 2,6 découverts en moyenne. Chez les bons payeurs en cours (statut C), ce solde minimum est positif (+851 CZK) et il n'y a aucun découvert. C'est précisément le signal que le modèle BigQuery ML exploite.
 
 Pour une URL publique, le même code se déploie sur Streamlit Community Cloud (voir l'étape 8.7).
 
@@ -295,6 +305,24 @@ make infra-destroy
 
 `make help` affiche la liste. Les principales : `check`, `infra`, `up`, `run`, `run-local`, `dbt-build`, `dbt-test`, `dbt-docs`, `ml`, `dashboard`, `test`, `lint`, `down`, `infra-destroy`.
 
+### Comment nous avons testé le pipeline
+
+Le script `tests_e2e/run_local_pipeline.py` fait tourner toute la chaîne sur les fichiers d'origine de la banque, sans compte cloud. Cloud Storage est remplacé par un dossier local, et BigQuery par DuckDB : le SQL des modèles est traduit à la volée avec sqlglot.
+
+Il vérifie que :
+- les 72 fichiers Parquet mensuels ont exactement le même schéma ;
+- relancer un mois ne crée aucun doublon ;
+- les 17 modèles dbt se construisent ;
+- les 57 tests passent.
+
+GitHub Actions le relance à chaque push. Un second workflow construit l'image Docker, démarre Kestra avec Docker Compose et contrôle que les deux flux sont bien chargés.
+
+```bash
+git clone --depth 1 https://github.com/ldaniel/R_Bank_Berka /tmp/berka
+pip install -r ingestion/requirements.txt -r tests_e2e/requirements.txt
+python tests_e2e/run_local_pipeline.py --data /tmp/berka/data
+```
+
 ## 9. Sécurité
 
 - Aucune clé ni aucun mot de passe dans le dépôt. `.env`, `.env.kestra`, `keys/`, `terraform.tfvars` et `secrets.toml` sont dans `.gitignore`.
@@ -309,8 +337,8 @@ make infra-destroy
 
 | Élément | Où |
 |---|---|
-| CI/CD GitHub Actions : ruff, pytest, `dbt parse`, `terraform validate`, syntaxe des flux, Gitleaks | `.github/workflows/ci.yml` |
-| Tests unitaires pytest, dont un test de bout en bout de l'ingestion avec GCS et BigQuery simulés | `ingestion/tests/` |
+| CI/CD GitHub Actions : ruff, pytest, `dbt parse`, `terraform validate`, pipeline de bout en bout, démarrage réel de Kestra, Gitleaks | `.github/workflows/` |
+| 13 tests unitaires pytest, plus un test de bout en bout sur les vraies données (DuckDB) | `ingestion/tests/`, `tests_e2e/` |
 | Makefile qui couvre tout le cycle de vie | `Makefile` |
 | Modèle de prédiction BigQuery ML : régression logistique sur le risque de défaut | `ml/`, tâche `train_risk_model` du flux |
 
