@@ -28,6 +28,8 @@ inputs:
 tasks:
   - id: load_references
     type: io.kestra.plugin.docker.Run
+    containerImage: mbongo-pipeline:latest
+    pullPolicy: NEVER
     commands: [python, -m, mbongo_ingest.run, references]
     retry:
       type: exponential
@@ -37,6 +39,8 @@ tasks:
 
   - id: load_transactions
     type: io.kestra.plugin.docker.Run
+    containerImage: mbongo-pipeline:latest
+    pullPolicy: NEVER
     commands:
       - python
       - -m
@@ -54,6 +58,8 @@ tasks:
 
   - id: dbt_build
     type: io.kestra.plugin.docker.Run
+    containerImage: mbongo-pipeline:latest
+    pullPolicy: NEVER
     commands: [sh, -c, "cd /app/dbt && dbt build --full-refresh"]
     retry:
       type: constant
@@ -66,6 +72,10 @@ tasks:
     then:
       - id: bqml
         type: io.kestra.plugin.docker.Run
+        containerImage: mbongo-pipeline:latest
+        pullPolicy: NEVER
+    containerImage: mbongo-pipeline:latest
+    pullPolicy: NEVER
         commands: [python, /app/ml/run_bqml.py]
 
 errors:
@@ -77,8 +87,6 @@ errors:
 pluginDefaults:
   - type: io.kestra.plugin.docker.Run
     values:
-      containerImage: mbongo-pipeline:latest
-      pullPolicy: NEVER
       env:
         GCP_PROJECT_ID: "{{ envs.gcp_project_id }}"
         GCP_LOCATION: "{{ envs.gcp_location }}"

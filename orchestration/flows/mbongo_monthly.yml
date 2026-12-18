@@ -13,6 +13,8 @@ labels:
 tasks:
   - id: refresh_references
     type: io.kestra.plugin.docker.Run
+    containerImage: mbongo-pipeline:latest
+    pullPolicy: NEVER
     commands: [python, -m, mbongo_ingest.run, references]
     retry:
       type: exponential
@@ -22,6 +24,8 @@ tasks:
 
   - id: load_replayed_month
     type: io.kestra.plugin.docker.Run
+    containerImage: mbongo-pipeline:latest
+    pullPolicy: NEVER
     commands: [python, -m, mbongo_ingest.run, scheduled]
     retry:
       type: exponential
@@ -31,6 +35,8 @@ tasks:
 
   - id: dbt_build_incremental
     type: io.kestra.plugin.docker.Run
+    containerImage: mbongo-pipeline:latest
+    pullPolicy: NEVER
     commands: [sh, -c, "cd /app/dbt && dbt build"]
     retry:
       type: constant
@@ -52,8 +58,6 @@ triggers:
 pluginDefaults:
   - type: io.kestra.plugin.docker.Run
     values:
-      containerImage: mbongo-pipeline:latest
-      pullPolicy: NEVER
       env:
         GCP_PROJECT_ID: "{{ envs.gcp_project_id }}"
         GCP_LOCATION: "{{ envs.gcp_location }}"
