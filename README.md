@@ -267,7 +267,7 @@ make up           # construit l'image du pipeline, démarre Postgres et Kestra
 make run          # lance le flux mbongo_backfill
 ```
 
-Ouvrez http://localhost:8080 (identifiants `KESTRA_USER` / `KESTRA_PASSWORD` du `.env`), menu **Executions**, pour suivre les tâches en direct. Les flux du dossier `orchestration/flows/` sont chargés automatiquement au démarrage.
+Ouvrez http://localhost:8080 (identifiants `KESTRA_USER` / `KESTRA_PASSWORD` du `.env`), menu **Executions**, pour suivre les tâches en direct. `make up` envoie aussi les flux du dossier `orchestration/flows/` à Kestra. Après une modification d'un flux, `make flows` le redéploie.
 
 Une seule commande enchaîne tout : `make all`.
 

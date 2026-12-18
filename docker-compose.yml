@@ -4,6 +4,7 @@
 #   - dashboard: tableau de bord Streamlit sur http://localhost:8501
 # L'image du pipeline (ingestion + dbt) est construite par `make build`
 # et lancée par Kestra à chaque tâche, via le socket Docker.
+# Les flux sont envoyés à Kestra par `make flows` (API).
 
 volumes:
   postgres-data:
@@ -61,17 +62,12 @@ services:
             tmpDir:
               path: /tmp/kestra-wd/tmp
           url: http://localhost:8080/
-        micronaut:
-          io:
-            watch:
-              enabled: true
-              paths:
-                - /app/flows
+          tutorial-flows:
+            enabled: false
     volumes:
       - kestra-data:/app/storage
       - /var/run/docker.sock:/var/run/docker.sock
       - /tmp/kestra-wd:/tmp/kestra-wd
-      - ./orchestration/flows:/app/flows
 
   dashboard:
     build:
