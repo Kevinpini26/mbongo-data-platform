@@ -18,7 +18,7 @@ TF_VARS      := -var="project_id=$(GCP_PROJECT_ID)" -var="bucket_name=$(GCS_BUCK
                 -var="credentials_file=../$(SA_KEY)"
 DOCKER_ENV   := --env-file .env -e GCP_SA_KEY_B64="$$(base64 -w0 $(SA_KEY))"
 
-.PHONY: help check infra infra-plan infra-destroy build kestra-env up down logs \
+.PHONY: help check infra infra-plan infra-destroy build kestra-env up flows down logs \
         run run-local dbt-build dbt-test dbt-docs ml dashboard test lint all clean
 
 help: ## Affiche cette aide
@@ -60,9 +60,16 @@ kestra-env: check ## Génère .env.kestra (variables ENV_ et secrets SECRET_ en 
 	@chmod 600 .env.kestra
 	@echo ".env.kestra généré"
 
-up: kestra-env build ## Démarre Kestra (http://localhost:8080)
+up: kestra-env build ## Démarre Kestra (http://localhost:8080) et y envoie les flux
 	docker compose up -d postgres kestra
-	@echo "Kestra démarre... interface sur $(KESTRA_URL)"
+	@echo "Attente du démarrage de Kestra..."
+	@until curl -s -o /dev/null $(KESTRA_URL); do sleep 5; done
+	@sleep 15
+	$(MAKE) flows
+	@echo "Kestra prêt : $(KESTRA_URL)"
+
+flows: ## (Re)déploie les flux Kestra depuis orchestration/flows
+	./scripts/deploy_flows.sh
 
 down: ## Arrête les services
 	docker compose --profile dashboard down
@@ -111,9 +118,6 @@ lint: ## Ruff + terraform fmt + dbt parse
 	cd dbt && DBT_PROFILES_DIR=. dbt parse --target ci
 
 all: infra up ## Tout en une commande : infra, Kestra, puis lancement du flux
-	@echo "Attente du démarrage de Kestra..."
-	@until curl -s -o /dev/null $(KESTRA_URL); do sleep 5; done
-	@sleep 20
 	$(MAKE) run
 
 clean: ## Supprime les fichiers générés localement
