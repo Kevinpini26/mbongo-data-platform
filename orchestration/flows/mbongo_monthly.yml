@@ -1,3 +1,4 @@
+# Flux planifié : un mois de la banque est chargé le 1er de chaque mois.
 id: mbongo_monthly
 namespace: upc.mbongo
 description: |
@@ -15,7 +16,25 @@ tasks:
     type: io.kestra.plugin.docker.Run
     containerImage: mbongo-pipeline:latest
     pullPolicy: NEVER
-    commands: [python, -m, mbongo_ingest.run, references]
+    env:
+      GCP_PROJECT_ID: "{{ envs.gcp_project_id }}"
+      GCP_LOCATION: "{{ envs.gcp_location }}"
+      GCS_BUCKET: "{{ envs.gcs_bucket }}"
+      BQ_DATASET_RAW: "{{ envs.bq_dataset_raw }}"
+      BQ_DATASET_STAGING: "{{ envs.bq_dataset_staging }}"
+      BQ_DATASET_MARTS: "{{ envs.bq_dataset_marts }}"
+      SOURCE_MODE: "{{ envs.source_mode }}"
+      SOURCE_DB_HOST: "{{ envs.source_db_host }}"
+      SOURCE_DB_USER: "{{ envs.source_db_user }}"
+      SOURCE_DB_NAME: "{{ envs.source_db_name }}"
+      REPLAY_OFFSET_YEARS: "{{ envs.replay_offset_years }}"
+      SOURCE_DB_PASSWORD: "{{ secret('SOURCE_DB_PASSWORD') }}"
+      GCP_SA_KEY_B64: "{{ secret('GCP_SA_KEY_B64') }}"
+    commands:
+      - python
+      - -m
+      - mbongo_ingest.run
+      - references
     retry:
       type: exponential
       interval: PT30S
@@ -26,7 +45,25 @@ tasks:
     type: io.kestra.plugin.docker.Run
     containerImage: mbongo-pipeline:latest
     pullPolicy: NEVER
-    commands: [python, -m, mbongo_ingest.run, scheduled]
+    env:
+      GCP_PROJECT_ID: "{{ envs.gcp_project_id }}"
+      GCP_LOCATION: "{{ envs.gcp_location }}"
+      GCS_BUCKET: "{{ envs.gcs_bucket }}"
+      BQ_DATASET_RAW: "{{ envs.bq_dataset_raw }}"
+      BQ_DATASET_STAGING: "{{ envs.bq_dataset_staging }}"
+      BQ_DATASET_MARTS: "{{ envs.bq_dataset_marts }}"
+      SOURCE_MODE: "{{ envs.source_mode }}"
+      SOURCE_DB_HOST: "{{ envs.source_db_host }}"
+      SOURCE_DB_USER: "{{ envs.source_db_user }}"
+      SOURCE_DB_NAME: "{{ envs.source_db_name }}"
+      REPLAY_OFFSET_YEARS: "{{ envs.replay_offset_years }}"
+      SOURCE_DB_PASSWORD: "{{ secret('SOURCE_DB_PASSWORD') }}"
+      GCP_SA_KEY_B64: "{{ secret('GCP_SA_KEY_B64') }}"
+    commands:
+      - python
+      - -m
+      - mbongo_ingest.run
+      - scheduled
     retry:
       type: exponential
       interval: PT30S
@@ -37,7 +74,24 @@ tasks:
     type: io.kestra.plugin.docker.Run
     containerImage: mbongo-pipeline:latest
     pullPolicy: NEVER
-    commands: [sh, -c, "cd /app/dbt && dbt build"]
+    env:
+      GCP_PROJECT_ID: "{{ envs.gcp_project_id }}"
+      GCP_LOCATION: "{{ envs.gcp_location }}"
+      GCS_BUCKET: "{{ envs.gcs_bucket }}"
+      BQ_DATASET_RAW: "{{ envs.bq_dataset_raw }}"
+      BQ_DATASET_STAGING: "{{ envs.bq_dataset_staging }}"
+      BQ_DATASET_MARTS: "{{ envs.bq_dataset_marts }}"
+      SOURCE_MODE: "{{ envs.source_mode }}"
+      SOURCE_DB_HOST: "{{ envs.source_db_host }}"
+      SOURCE_DB_USER: "{{ envs.source_db_user }}"
+      SOURCE_DB_NAME: "{{ envs.source_db_name }}"
+      REPLAY_OFFSET_YEARS: "{{ envs.replay_offset_years }}"
+      SOURCE_DB_PASSWORD: "{{ secret('SOURCE_DB_PASSWORD') }}"
+      GCP_SA_KEY_B64: "{{ secret('GCP_SA_KEY_B64') }}"
+    commands:
+      - sh
+      - -c
+      - "cd /app/dbt && dbt build"
     retry:
       type: constant
       interval: PT1M
@@ -54,21 +108,3 @@ triggers:
     type: io.kestra.plugin.core.trigger.Schedule
     cron: "0 6 1 * *"
     timezone: Africa/Kinshasa
-
-pluginDefaults:
-  - type: io.kestra.plugin.docker.Run
-    values:
-      env:
-        GCP_PROJECT_ID: "{{ envs.gcp_project_id }}"
-        GCP_LOCATION: "{{ envs.gcp_location }}"
-        GCS_BUCKET: "{{ envs.gcs_bucket }}"
-        BQ_DATASET_RAW: "{{ envs.bq_dataset_raw }}"
-        BQ_DATASET_STAGING: "{{ envs.bq_dataset_staging }}"
-        BQ_DATASET_MARTS: "{{ envs.bq_dataset_marts }}"
-        SOURCE_MODE: "{{ envs.source_mode }}"
-        SOURCE_DB_HOST: "{{ envs.source_db_host }}"
-        SOURCE_DB_USER: "{{ envs.source_db_user }}"
-        SOURCE_DB_NAME: "{{ envs.source_db_name }}"
-        REPLAY_OFFSET_YEARS: "{{ envs.replay_offset_years }}"
-        SOURCE_DB_PASSWORD: "{{ secret('SOURCE_DB_PASSWORD') }}"
-        GCP_SA_KEY_B64: "{{ secret('GCP_SA_KEY_B64') }}"

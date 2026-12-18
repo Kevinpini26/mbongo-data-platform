@@ -1,3 +1,6 @@
+# Flux principal : charge toute l'histoire de la banque Mbongo.
+# La configuration (projet GCP, bucket, datasets) vient des variables ENV_*
+# et les secrets des variables SECRET_* du fichier .env.kestra.
 id: mbongo_backfill
 namespace: upc.mbongo
 description: |
@@ -30,7 +33,25 @@ tasks:
     type: io.kestra.plugin.docker.Run
     containerImage: mbongo-pipeline:latest
     pullPolicy: NEVER
-    commands: [python, -m, mbongo_ingest.run, references]
+    env:
+      GCP_PROJECT_ID: "{{ envs.gcp_project_id }}"
+      GCP_LOCATION: "{{ envs.gcp_location }}"
+      GCS_BUCKET: "{{ envs.gcs_bucket }}"
+      BQ_DATASET_RAW: "{{ envs.bq_dataset_raw }}"
+      BQ_DATASET_STAGING: "{{ envs.bq_dataset_staging }}"
+      BQ_DATASET_MARTS: "{{ envs.bq_dataset_marts }}"
+      SOURCE_MODE: "{{ envs.source_mode }}"
+      SOURCE_DB_HOST: "{{ envs.source_db_host }}"
+      SOURCE_DB_USER: "{{ envs.source_db_user }}"
+      SOURCE_DB_NAME: "{{ envs.source_db_name }}"
+      REPLAY_OFFSET_YEARS: "{{ envs.replay_offset_years }}"
+      SOURCE_DB_PASSWORD: "{{ secret('SOURCE_DB_PASSWORD') }}"
+      GCP_SA_KEY_B64: "{{ secret('GCP_SA_KEY_B64') }}"
+    commands:
+      - python
+      - -m
+      - mbongo_ingest.run
+      - references
     retry:
       type: exponential
       interval: PT30S
@@ -41,6 +62,20 @@ tasks:
     type: io.kestra.plugin.docker.Run
     containerImage: mbongo-pipeline:latest
     pullPolicy: NEVER
+    env:
+      GCP_PROJECT_ID: "{{ envs.gcp_project_id }}"
+      GCP_LOCATION: "{{ envs.gcp_location }}"
+      GCS_BUCKET: "{{ envs.gcs_bucket }}"
+      BQ_DATASET_RAW: "{{ envs.bq_dataset_raw }}"
+      BQ_DATASET_STAGING: "{{ envs.bq_dataset_staging }}"
+      BQ_DATASET_MARTS: "{{ envs.bq_dataset_marts }}"
+      SOURCE_MODE: "{{ envs.source_mode }}"
+      SOURCE_DB_HOST: "{{ envs.source_db_host }}"
+      SOURCE_DB_USER: "{{ envs.source_db_user }}"
+      SOURCE_DB_NAME: "{{ envs.source_db_name }}"
+      REPLAY_OFFSET_YEARS: "{{ envs.replay_offset_years }}"
+      SOURCE_DB_PASSWORD: "{{ secret('SOURCE_DB_PASSWORD') }}"
+      GCP_SA_KEY_B64: "{{ secret('GCP_SA_KEY_B64') }}"
     commands:
       - python
       - -m
@@ -60,7 +95,24 @@ tasks:
     type: io.kestra.plugin.docker.Run
     containerImage: mbongo-pipeline:latest
     pullPolicy: NEVER
-    commands: [sh, -c, "cd /app/dbt && dbt build --full-refresh"]
+    env:
+      GCP_PROJECT_ID: "{{ envs.gcp_project_id }}"
+      GCP_LOCATION: "{{ envs.gcp_location }}"
+      GCS_BUCKET: "{{ envs.gcs_bucket }}"
+      BQ_DATASET_RAW: "{{ envs.bq_dataset_raw }}"
+      BQ_DATASET_STAGING: "{{ envs.bq_dataset_staging }}"
+      BQ_DATASET_MARTS: "{{ envs.bq_dataset_marts }}"
+      SOURCE_MODE: "{{ envs.source_mode }}"
+      SOURCE_DB_HOST: "{{ envs.source_db_host }}"
+      SOURCE_DB_USER: "{{ envs.source_db_user }}"
+      SOURCE_DB_NAME: "{{ envs.source_db_name }}"
+      REPLAY_OFFSET_YEARS: "{{ envs.replay_offset_years }}"
+      SOURCE_DB_PASSWORD: "{{ secret('SOURCE_DB_PASSWORD') }}"
+      GCP_SA_KEY_B64: "{{ secret('GCP_SA_KEY_B64') }}"
+    commands:
+      - sh
+      - -c
+      - "cd /app/dbt && dbt build --full-refresh"
     retry:
       type: constant
       interval: PT1M
@@ -74,30 +126,26 @@ tasks:
         type: io.kestra.plugin.docker.Run
         containerImage: mbongo-pipeline:latest
         pullPolicy: NEVER
-    containerImage: mbongo-pipeline:latest
-    pullPolicy: NEVER
-        commands: [python, /app/ml/run_bqml.py]
+        env:
+          GCP_PROJECT_ID: "{{ envs.gcp_project_id }}"
+          GCP_LOCATION: "{{ envs.gcp_location }}"
+          GCS_BUCKET: "{{ envs.gcs_bucket }}"
+          BQ_DATASET_RAW: "{{ envs.bq_dataset_raw }}"
+          BQ_DATASET_STAGING: "{{ envs.bq_dataset_staging }}"
+          BQ_DATASET_MARTS: "{{ envs.bq_dataset_marts }}"
+          SOURCE_MODE: "{{ envs.source_mode }}"
+          SOURCE_DB_HOST: "{{ envs.source_db_host }}"
+          SOURCE_DB_USER: "{{ envs.source_db_user }}"
+          SOURCE_DB_NAME: "{{ envs.source_db_name }}"
+          REPLAY_OFFSET_YEARS: "{{ envs.replay_offset_years }}"
+          SOURCE_DB_PASSWORD: "{{ secret('SOURCE_DB_PASSWORD') }}"
+          GCP_SA_KEY_B64: "{{ secret('GCP_SA_KEY_B64') }}"
+        commands:
+          - python
+          - /app/ml/run_bqml.py
 
 errors:
   - id: log_failure
     type: io.kestra.plugin.core.log.Log
     level: ERROR
     message: "Échec du flux {{ flow.id }} (exécution {{ execution.id }})"
-
-pluginDefaults:
-  - type: io.kestra.plugin.docker.Run
-    values:
-      env:
-        GCP_PROJECT_ID: "{{ envs.gcp_project_id }}"
-        GCP_LOCATION: "{{ envs.gcp_location }}"
-        GCS_BUCKET: "{{ envs.gcs_bucket }}"
-        BQ_DATASET_RAW: "{{ envs.bq_dataset_raw }}"
-        BQ_DATASET_STAGING: "{{ envs.bq_dataset_staging }}"
-        BQ_DATASET_MARTS: "{{ envs.bq_dataset_marts }}"
-        SOURCE_MODE: "{{ envs.source_mode }}"
-        SOURCE_DB_HOST: "{{ envs.source_db_host }}"
-        SOURCE_DB_USER: "{{ envs.source_db_user }}"
-        SOURCE_DB_NAME: "{{ envs.source_db_name }}"
-        REPLAY_OFFSET_YEARS: "{{ envs.replay_offset_years }}"
-        SOURCE_DB_PASSWORD: "{{ secret('SOURCE_DB_PASSWORD') }}"
-        GCP_SA_KEY_B64: "{{ secret('GCP_SA_KEY_B64') }}"

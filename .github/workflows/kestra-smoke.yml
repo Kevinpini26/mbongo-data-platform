@@ -55,6 +55,28 @@ jobs:
           grep -q mbongo_monthly flows.json
           echo "Les deux flux sont chargés dans Kestra."
 
+      - name: Kestra lance une exécution qui démarre notre image Docker
+        run: |
+          AUTH="admin@mbongo.local:ChangeMe123"
+          for base in /api/v1 /api/v1/main; do
+            curl -s -u "$AUTH" -X POST "http://localhost:8080$base/executions/upc.mbongo/mbongo_backfill" \
+              -F start_month=1998-01 -F end_month=1998-01 -F train_ml=false -o exec.json || true
+            ID=$(python3 -c "import json;print(json.load(open('exec.json')).get('id',''))" 2>/dev/null || true)
+            if [ -n "$ID" ]; then BASE=$base; break; fi
+          done
+          echo "Exécution : $ID"
+          test -n "$ID"
+          # La base source n'existe pas en CI : la tâche doit échouer à la connexion,
+          # mais APRÈS que notre code a démarré dans le conteneur.
+          for i in $(seq 1 40); do
+            curl -s -u "$AUTH" "http://localhost:8080$BASE/logs/$ID" -o logs.json || true
+            grep -q "Lecture complète de district" logs.json && break
+            sleep 5
+          done
+          python3 -c "import json;[print(l.get('taskId'),'|',l.get('message','')[:160]) for l in json.load(open('logs.json'))]" | head -40
+          grep -q "Lecture complète de district" logs.json
+          echo "Kestra -> Docker -> image mbongo-pipeline -> code Python : chaîne vérifiée."
+
       - name: Journaux Kestra en cas d'échec
         if: failure()
         run: docker compose logs kestra | tail -200
