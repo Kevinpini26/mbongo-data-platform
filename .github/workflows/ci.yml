@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  python:
+    name: Tests Python et lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r ingestion/requirements.txt pytest ruff
+      - run: ruff check . && ruff format --check .
+      - run: cd ingestion && python -m pytest -q
+
+  dbt:
+    name: Validation du projet dbt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install "dbt-core>=1.10,<1.13" "dbt-bigquery>=1.10,<1.13"
+      - name: dbt parse (sans connexion au cloud)
+        working-directory: dbt
+        env:
+          DBT_PROFILES_DIR: .
+          DBT_SEND_ANONYMOUS_USAGE_STATS: "false"
+        run: dbt parse --target ci
+
+  terraform:
+    name: Validation Terraform
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform -chdir=terraform fmt -check -recursive
+      - run: terraform -chdir=terraform init -backend=false
+      - run: terraform -chdir=terraform validate
+
+  kestra:
+    name: Syntaxe des flux Kestra
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -c "import yaml,glob; [yaml.safe_load(open(f)) for f in glob.glob('orchestration/flows/*.yml')]; print('flux OK')"
+
+  secrets:
+    name: Recherche de secrets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

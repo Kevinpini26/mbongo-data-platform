@@ -1,0 +1,95 @@
+id: mbongo_backfill
+namespace: upc.mbongo
+description: |
+  Chargement complet de la banque Mbongo (1993 à 1998).
+  1. Référentiels (districts, comptes, clients, cartes, prêts, ordres)
+  2. Transactions mois par mois (idempotent : un mois relancé est remplacé)
+  3. dbt build : staging, schéma en étoile, tests de qualité
+  4. Entraînement du modèle de risque BigQuery ML (optionnel)
+
+labels:
+  projet: mbongo
+  couche: pipeline
+
+inputs:
+  - id: start_month
+    type: STRING
+    defaults: "1993-01"
+    description: Premier mois de transactions à charger (AAAA-MM)
+  - id: end_month
+    type: STRING
+    defaults: "1998-12"
+    description: Dernier mois de transactions à charger (AAAA-MM)
+  - id: train_ml
+    type: BOOLEAN
+    defaults: true
+    description: Entraîner le modèle de risque de défaut (BigQuery ML)
+
+tasks:
+  - id: load_references
+    type: io.kestra.plugin.docker.Run
+    commands: [python, -m, mbongo_ingest.run, references]
+    retry:
+      type: exponential
+      interval: PT30S
+      maxInterval: PT5M
+      maxAttempts: 4
+
+  - id: load_transactions
+    type: io.kestra.plugin.docker.Run
+    commands:
+      - python
+      - -m
+      - mbongo_ingest.run
+      - transactions
+      - --start
+      - "{{ inputs.start_month }}"
+      - --end
+      - "{{ inputs.end_month }}"
+    retry:
+      type: exponential
+      interval: PT30S
+      maxInterval: PT5M
+      maxAttempts: 4
+
+  - id: dbt_build
+    type: io.kestra.plugin.docker.Run
+    commands: [sh, -c, "cd /app/dbt && dbt build --full-refresh"]
+    retry:
+      type: constant
+      interval: PT1M
+      maxAttempts: 2
+
+  - id: train_risk_model
+    type: io.kestra.plugin.core.flow.If
+    condition: "{{ inputs.train_ml }}"
+    then:
+      - id: bqml
+        type: io.kestra.plugin.docker.Run
+        commands: [python, /app/ml/run_bqml.py]
+
+errors:
+  - id: log_failure
+    type: io.kestra.plugin.core.log.Log
+    level: ERROR
+    message: "Échec du flux {{ flow.id }} (exécution {{ execution.id }})"
+
+pluginDefaults:
+  - type: io.kestra.plugin.docker.Run
+    values:
+      containerImage: mbongo-pipeline:latest
+      pullPolicy: NEVER
+      env:
+        GCP_PROJECT_ID: "{{ envs.gcp_project_id }}"
+        GCP_LOCATION: "{{ envs.gcp_location }}"
+        GCS_BUCKET: "{{ envs.gcs_bucket }}"
+        BQ_DATASET_RAW: "{{ envs.bq_dataset_raw }}"
+        BQ_DATASET_STAGING: "{{ envs.bq_dataset_staging }}"
+        BQ_DATASET_MARTS: "{{ envs.bq_dataset_marts }}"
+        SOURCE_MODE: "{{ envs.source_mode }}"
+        SOURCE_DB_HOST: "{{ envs.source_db_host }}"
+        SOURCE_DB_USER: "{{ envs.source_db_user }}"
+        SOURCE_DB_NAME: "{{ envs.source_db_name }}"
+        REPLAY_OFFSET_YEARS: "{{ envs.replay_offset_years }}"
+        SOURCE_DB_PASSWORD: "{{ secret('SOURCE_DB_PASSWORD') }}"
+        GCP_SA_KEY_B64: "{{ secret('GCP_SA_KEY_B64') }}"

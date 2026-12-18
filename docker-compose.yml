@@ -1,0 +1,87 @@
+# Services locaux de la plateforme Mbongo :
+#   - postgres : base interne de Kestra (historique des exécutions)
+#   - kestra   : orchestrateur, interface sur http://localhost:8080
+#   - dashboard: tableau de bord Streamlit sur http://localhost:8501
+# L'image du pipeline (ingestion + dbt) est construite par `make build`
+# et lancée par Kestra à chaque tâche, via le socket Docker.
+
+volumes:
+  postgres-data:
+  kestra-data:
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: kestra
+      POSTGRES_USER: kestra
+      POSTGRES_PASSWORD: ${KESTRA_DB_PASSWORD:-kestra_local_only}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -d kestra -U kestra"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  kestra:
+    image: ${KESTRA_IMAGE:-kestra/kestra:latest}
+    user: "root"
+    command: server standalone
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    env_file:
+      - .env.kestra   # généré par `make kestra-env` (ignoré par git)
+    environment:
+      KESTRA_CONFIGURATION: |
+        datasources:
+          postgres:
+            url: jdbc:postgresql://postgres:5432/kestra
+            driverClassName: org.postgresql.Driver
+            username: kestra
+            password: ${KESTRA_DB_PASSWORD:-kestra_local_only}
+        kestra:
+          server:
+            basicAuth:
+              enabled: true
+              username: ${KESTRA_USER:-admin@mbongo.local}
+              password: ${KESTRA_PASSWORD:-ChangeMe123}
+          repository:
+            type: postgres
+          queue:
+            type: postgres
+          storage:
+            type: local
+            local:
+              basePath: "/app/storage"
+          tasks:
+            tmpDir:
+              path: /tmp/kestra-wd/tmp
+          url: http://localhost:8080/
+        micronaut:
+          io:
+            watch:
+              enabled: true
+              paths:
+                - /app/flows
+    volumes:
+      - kestra-data:/app/storage
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /tmp/kestra-wd:/tmp/kestra-wd
+      - ./orchestration/flows:/app/flows
+
+  dashboard:
+    build:
+      context: ./dashboard
+    profiles: ["dashboard"]
+    ports:
+      - "8501:8501"
+    env_file:
+      - .env
+    environment:
+      GOOGLE_APPLICATION_CREDENTIALS: /secrets/gcp-sa.json
+    volumes:
+      - ./keys:/secrets:ro

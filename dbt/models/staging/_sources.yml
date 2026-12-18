@@ -1,0 +1,26 @@
+version: 2
+
+sources:
+  - name: raw
+    description: >
+      Tables brutes chargées par l'ingestion (Parquet GCS vers BigQuery).
+      Copie de la base opérationnelle d'une banque réelle (PKDD'99, données anonymisées).
+    database: "{{ env_var('GCP_PROJECT_ID', 'ci-placeholder') }}"
+    schema: "{{ env_var('BQ_DATASET_RAW', 'mbongo_raw') }}"
+    tables:
+      - name: district
+        description: 77 districts avec données démographiques et économiques.
+      - name: account
+        description: Comptes bancaires (environ 4 500).
+      - name: client
+        description: Clients (environ 5 400).
+      - name: disp
+        description: Lien client et compte, avec le rôle (titulaire ou mandataire).
+      - name: card
+        description: Cartes émises.
+      - name: loan
+        description: Prêts accordés et leur statut de remboursement.
+      - name: orders
+        description: Ordres permanents (prélèvements).
+      - name: trans
+        description: Transactions, environ 1,05 million de lignes, partitionnées par mois.

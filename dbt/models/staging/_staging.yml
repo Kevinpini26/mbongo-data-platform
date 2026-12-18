@@ -1,0 +1,117 @@
+version: 2
+models:
+- name: stg_districts
+  description: Districts nettoyés et typés.
+  columns:
+  - name: district_id
+    data_tests:
+    - unique
+    - not_null
+  - name: region
+    data_tests:
+    - not_null
+- name: stg_accounts
+  description: Comptes, fréquence des relevés traduite en français.
+  columns:
+  - name: account_id
+    data_tests:
+    - unique
+    - not_null
+  - name: district_id
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('stg_districts')
+          field: district_id
+  - name: statement_frequency
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - mensuel
+          - hebdomadaire
+          - apres_transaction
+- name: stg_clients
+  columns:
+  - name: client_id
+    data_tests:
+    - unique
+    - not_null
+  - name: gender
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - F
+          - M
+- name: stg_dispositions
+  columns:
+  - name: disp_id
+    data_tests:
+    - unique
+    - not_null
+  - name: account_id
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('stg_accounts')
+          field: account_id
+  - name: client_id
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('stg_clients')
+          field: client_id
+- name: stg_cards
+  columns:
+  - name: card_id
+    data_tests:
+    - unique
+    - not_null
+  - name: card_type
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - junior
+          - classic
+          - gold
+- name: stg_loans
+  columns:
+  - name: loan_id
+    data_tests:
+    - unique
+    - not_null
+  - name: status_code
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - A
+          - B
+          - C
+          - D
+- name: stg_orders
+  columns:
+  - name: order_id
+    data_tests:
+    - unique
+    - not_null
+- name: stg_transactions
+  description: Transactions typées, sens et catégorie traduits.
+  columns:
+  - name: trans_id
+    data_tests:
+    - unique
+    - not_null
+  - name: trans_date
+    data_tests:
+    - not_null
+  - name: direction
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - credit
+          - debit

@@ -1,0 +1,22 @@
+# Aucun secret ici : tout passe par les variables d'environnement.
+mbongo:
+  target: prod
+  outputs:
+    prod:
+      type: bigquery
+      method: service-account
+      keyfile: "{{ env_var('GOOGLE_APPLICATION_CREDENTIALS') }}"
+      project: "{{ env_var('GCP_PROJECT_ID') }}"
+      dataset: "{{ env_var('BQ_DATASET_STAGING', 'mbongo_staging') }}"
+      location: "{{ env_var('GCP_LOCATION', 'EU') }}"
+      threads: 4
+      job_execution_timeout_seconds: 600
+      priority: interactive
+    ci:
+      # Profil utilisé par GitHub Actions pour `dbt parse` (aucune connexion).
+      type: bigquery
+      method: oauth
+      project: ci-placeholder
+      dataset: mbongo_staging
+      location: EU
+      threads: 1

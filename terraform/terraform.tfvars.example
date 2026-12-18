@@ -1,0 +1,4 @@
+# Copier en terraform.tfvars (fichier ignoré par git) puis remplir.
+project_id       = "votre-projet-gcp"
+bucket_name      = "mbongo-datalake-votre-projet"
+credentials_file = "../keys/gcp-sa.json"

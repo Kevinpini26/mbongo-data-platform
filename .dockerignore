@@ -1,0 +1,11 @@
+.git
+.env
+.env.*
+!.env.example
+keys/
+terraform/
+**/target/
+**/logs/
+**/__pycache__/
+**/.pytest_cache/
+dashboard/.streamlit/secrets.toml

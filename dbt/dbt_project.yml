@@ -1,0 +1,26 @@
+name: mbongo
+version: "1.0.0"
+config-version: 2
+profile: mbongo
+
+model-paths: ["models"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages", "logs"]
+
+vars:
+  first_date: "1993-01-01"
+  last_date: "1998-12-31"
+
+models:
+  mbongo:
+    staging:
+      +schema: "{{ env_var('BQ_DATASET_STAGING', 'mbongo_staging') }}"
+      +materialized: view
+    intermediate:
+      +schema: "{{ env_var('BQ_DATASET_STAGING', 'mbongo_staging') }}"
+      +materialized: view
+    marts:
+      +schema: "{{ env_var('BQ_DATASET_MARTS', 'mbongo_marts') }}"
+      +materialized: table

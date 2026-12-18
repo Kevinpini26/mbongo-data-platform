@@ -1,0 +1,130 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\IfFileExists{french.ldf}{\usepackage[french]{babel}}{}
+\usepackage{lmodern}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{graphicx}
+\usepackage[hidelinks]{hyperref}
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\parskip}{5pt}
+\setlength{\parindent}{0pt}
+
+\begin{document}
+
+\begin{titlepage}
+\centering
+{\large\scshape Université Protestante au Congo}\\[2pt]
+{\normalsize Faculté des Sciences Informatiques (FASI)}\\[2pt]
+{\normalsize Master Big Data Analytics}
+
+\vspace{1.6cm}
+\includegraphics[width=4.2cm]{logo_upc.jpg}
+
+\vspace{1.8cm}
+{\large Examen pratique de fin de semestre : Capstone Big Data \& Data Engineering}
+
+\vspace{0.9cm}
+\rule{0.75\textwidth}{0.4pt}\\[10pt]
+{\LARGE\bfseries Fiche de cadrage}\\[10pt]
+{\Large Mbongo : plateforme de données bancaires de bout en bout}\\[6pt]
+\rule{0.75\textwidth}{0.4pt}
+
+\vspace{1.4cm}
+{\large Secteur : \textbf{Banque}}
+
+\vspace{1.6cm}
+\begin{minipage}[t]{0.48\textwidth}
+\raggedright
+\textbf{Présenté par :}\\[4pt]
+PINI MPANZA Kevin\\
+OTSHUDI EDIKA Dieu le Veut\\
+NIMI KUMBU Tychique
+\end{minipage}\hfill
+\begin{minipage}[t]{0.42\textwidth}
+\raggedleft
+\textbf{Titulaire du cours :}\\[4pt]
+Professeur MUKENZE N.J.
+\end{minipage}
+
+\vfill
+{\small Dépôt : \url{https://github.com/Kevinpini26/mbongo-data-platform}}\\[8pt]
+{\large Kinshasa, décembre 2026}
+\end{titlepage}
+
+\section*{1. Problématique}
+
+Dans beaucoup de banques de Kinshasa, l'activité des agences et la santé du portefeuille de crédit sont suivies avec des extractions mensuelles retravaillées dans Excel. Le temps de tout rassembler, un district qui décroche est repéré avec plusieurs semaines de retard.
+
+Notre question : \emph{comment une banque de détail peut-elle suivre chaque mois l'activité de ses agences et repérer tôt les zones et les clients où le risque de non-remboursement monte ?}
+
+Les utilisateurs visés sont le directeur commercial, le responsable du risque de crédit et les chefs d'agence.
+
+\section*{2. Jeu de données retenu}
+
+Base \textbf{PKDD'99 Financial} (jeu « Berka ») : données réelles et anonymisées d'une banque tchèque, 1993 à 1998. Huit tables reliées entre elles, un peu plus d'un million de lignes, dont 1,05 million de transactions. Ce n'est pas le jeu NYC Taxi.
+
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Critère du guide & Ce que le jeu apporte \\
+\midrule
+Volume & environ 1,09 million de lignes ; la table des transactions grossit chaque mois \\
+Dimension temporelle & dates de transaction, d'ouverture de compte, d'octroi de prêt, d'émission de carte \\
+Variables catégorielles & type d'opération, catégorie, région, district, type de carte, statut du prêt \\
+Variables quantitatives & montant, solde, durée et mensualité du prêt, salaire moyen, chômage \\
+Accès & serveur MariaDB public (lecture seule) : on extrait comme depuis la base d'une vraie banque \\
+\bottomrule
+\end{tabularx}
+
+Le schéma (clients, comptes, agences, prêts, cartes) se transpose sans difficulté à une banque congolaise : seuls la connexion source et les libellés changent.
+
+\section*{3. Indicateurs cibles}
+
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+KPI & Calcul \\
+\midrule
+Volume mensuel & nombre et montant des transactions par mois \\
+Flux net & entrées moins sorties, par région \\
+Mix des opérations & montant par type (retrait carte, dépôt, virement...) \\
+Taux de défaut & prêts B ou D sur total des prêts \\
+Montant à risque & somme des prêts en défaut, par district \\
+Score de risque & probabilité de défaut des prêts en cours (BigQuery ML) \\
+\bottomrule
+\end{tabularx}
+
+\section*{4. Architecture prévue}
+
+\noindent\includegraphics[width=0.97\textwidth]{architecture.png}
+
+Terraform crée le bucket GCS et trois datasets BigQuery. Kestra, lancé par Docker Compose, orchestre l'extraction mois par mois vers des fichiers Parquet, le chargement dans BigQuery, puis \texttt{dbt build}. dbt produit un schéma en étoile (\texttt{fact\_transactions}, \texttt{fact\_loans} et quatre dimensions) avec ses tests. Streamlit affiche le résultat.
+
+\section*{5. Risques identifiés}
+
+\begin{itemize}
+\item \textbf{Serveur source injoignable} le jour de la démo : on bascule sur un export CSV (mode \texttt{csv}).
+\item \textbf{Coût cloud} : volume modeste, essai gratuit GCP, \texttt{make infra-destroy} après la soutenance.
+\item \textbf{Fuite de secret} : \texttt{.gitignore}, \texttt{.env.example} sans valeur réelle, Gitleaks dans la CI.
+\item \textbf{Données anciennes} : on le dit clairement ; l'intérêt est le pipeline, réutilisable sur des données récentes.
+\end{itemize}
+
+\section*{6. Planning sur 14 jours}
+
+\begin{tabularx}{\textwidth}{@{}llX@{}}
+\toprule
+Jours & Phase & Livrable \\
+\midrule
+1--2 & Cadrage & cette fiche, dépôt GitHub initialisé \\
+3--4 & Infrastructure & Terraform appliqué, docker-compose opérationnel \\
+5--7 & Ingestion & flux Kestra, Parquet dans GCS, tables brutes dans BigQuery \\
+8--10 & dbt et qualité & schéma en étoile, partition et clustering, tests, lignage \\
+11--12 & Tableau de bord & Streamlit avec filtres, vues temporelle et catégorielle \\
+13 & Industrialisation & test depuis un clone vierge, README, vidéo, soumission \\
+14 & Revue par les pairs & trois évaluations croisées \\
+\bottomrule
+\end{tabularx}
+
+\end{document}

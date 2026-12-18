@@ -1,0 +1,28 @@
+# Paramètres métier du pipeline (lus par la documentation et les flux).
+bank:
+  name: Mbongo (banque de démonstration, données PKDD'99)
+  currency: CZK
+  activity_period:
+    start: 1993-01-01
+    end: 1998-12-31
+source:
+  engine: MariaDB
+  host: relational.fel.cvut.cz
+  database: financial
+  tables: [district, account, client, disp, card, loan, order, trans]
+  incremental_table: trans
+lake:
+  layer: bronze
+  format: parquet
+  compression: snappy
+  layout: "bronze/<table>/year=YYYY/month=MM/<table>_YYYY_MM.parquet"
+warehouse:
+  datasets: [mbongo_raw, mbongo_staging, mbongo_marts]
+  main_fact:
+    table: fact_transactions
+    partition: trans_date (mois)
+    cluster: [branch_district_id, operation_type, account_id]
+schedule:
+  cron: "0 6 1 * *"
+  timezone: Africa/Kinshasa
+  replay_offset_years: 28
