@@ -39,31 +39,33 @@ jobs:
 
       - name: Attente de Kestra et contrôle des flux
         run: |
+          AUTH="admin@mbongo.local:ChangeMe123"
           for i in $(seq 1 60); do
             code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/ || true)
             [ "$code" != "000" ] && break
             sleep 5
           done
-          sleep 30
-          AUTH="admin@mbongo.local:ChangeMe123"
-          for path in /api/v1/flows/search /api/v1/main/flows/search; do
-            curl -s -u "$AUTH" "http://localhost:8080$path?namespace=upc.mbongo" -o flows.json || true
-            if grep -q mbongo_backfill flows.json 2>/dev/null; then break; fi
+          ok=0
+          for i in $(seq 1 24); do
+            for base in /api/v1 /api/v1/main; do
+              b=$(curl -s -o /dev/null -w '%{http_code}' -u "$AUTH" "http://localhost:8080$base/flows/upc.mbongo/mbongo_backfill")
+              m=$(curl -s -o /dev/null -w '%{http_code}' -u "$AUTH" "http://localhost:8080$base/flows/upc.mbongo/mbongo_monthly")
+              echo "essai $i $base : backfill=$b monthly=$m"
+              if [ "$b" = "200" ] && [ "$m" = "200" ]; then ok=1; echo "BASE=$base" >> "$GITHUB_ENV"; break 2; fi
+            done
+            sleep 5
           done
-          cat flows.json; echo
-          grep -q mbongo_backfill flows.json
-          grep -q mbongo_monthly flows.json
+          docker compose logs kestra | grep -iE "flow|mbongo" | tail -20 || true
+          test "$ok" = "1"
           echo "Les deux flux sont chargés dans Kestra."
 
       - name: Kestra lance une exécution qui démarre notre image Docker
         run: |
           AUTH="admin@mbongo.local:ChangeMe123"
-          for base in /api/v1 /api/v1/main; do
-            curl -s -u "$AUTH" -X POST "http://localhost:8080$base/executions/upc.mbongo/mbongo_backfill" \
-              -F start_month=1998-01 -F end_month=1998-01 -F train_ml=false -o exec.json || true
-            ID=$(python3 -c "import json;print(json.load(open('exec.json')).get('id',''))" 2>/dev/null || true)
-            if [ -n "$ID" ]; then BASE=$base; break; fi
-          done
+          curl -s -u "$AUTH" -X POST "http://localhost:8080$BASE/executions/upc.mbongo/mbongo_backfill" \
+            -F start_month=1998-01 -F end_month=1998-01 -F train_ml=false -o exec.json || true
+          cat exec.json | head -c 600; echo
+          ID=$(python3 -c "import json;print(json.load(open('exec.json')).get('id',''))" 2>/dev/null || true)
           echo "Exécution : $ID"
           test -n "$ID"
           # La base source n'existe pas en CI : la tâche doit échouer à la connexion,
