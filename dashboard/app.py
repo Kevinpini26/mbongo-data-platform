@@ -170,7 +170,7 @@ k2.metric("Montant total", money(view["total_amount"].sum()) + " CZK")
 k3.metric("Flux net (entrées - sorties)", money(view["net_flow"].sum()) + " CZK")
 loans = risk_view["nb_loans"].sum()
 rate = risk_view["nb_defaults"].sum() / loans if loans else 0
-k4.metric("Prêts en défaut", f"{rate:.1%}", help="Statuts B (terminé impayé) et D (en retard)")
+k4.metric("Prêts en défaut", f"{rate * 100:.1f} %".replace(".", ","), help="Statuts B (terminé impayé) et D (en retard)")
 
 st.divider()
 
