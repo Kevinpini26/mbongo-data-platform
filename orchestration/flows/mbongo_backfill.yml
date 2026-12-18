@@ -21,7 +21,7 @@ inputs:
     defaults: "1998-12"
     description: Dernier mois de transactions à charger (AAAA-MM)
   - id: train_ml
-    type: BOOLEAN
+    type: BOOL
     defaults: true
     description: Entraîner le modèle de risque de défaut (BigQuery ML)
 
